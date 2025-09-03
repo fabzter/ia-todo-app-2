@@ -1,0 +1,28 @@
+[[source]]
+url = "https://pypi.org/simple"
+verify_ssl = true
+name = "pypi"
+
+[packages]
+fastapi = "*"
+pydantic = "*"
+pydantic-settings = "*"
+sqlalchemy = "*"
+alembic = "*"
+uvicorn = "*"
+jinja2 = "*"
+python-multipart = "*"
+python-jose = {extras = ["cryptography"], version = "*"}
+passlib = {extras = ["bcrypt"], version = "~=1.7.4"}
+bcrypt = "~=4.0.1"
+requests = "*"
+dependency-injector = "*"
+
+[dev-packages]
+ruff = "*"
+httpx = "*"
+pre-commit = "*"
+pytest = "*"
+
+[requires]
+python_version = "3.13"

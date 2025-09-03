@@ -1,0 +1,39 @@
+[tool.poetry]
+name = "ia-todo-app-2"
+version = "0.1.0"
+description = "A to-do list application built with FastAPI and Clean Architecture."
+authors = ["Cascade"]
+readme = "README.md"
+
+[tool.poetry.dependencies]
+python = "^3.10"
+fastapi = "^0.103.2"
+uvicorn = {extras = ["standard"], version = "^0.23.2"}
+pydantic-settings = "^2.0.3"
+sqlalchemy = "^2.0.31"
+alembic = "^1.13.1"
+python-jose = {extras = ["cryptography"], version = "^3.3.0"}
+passlib = {extras = ["bcrypt"], version = "^1.7.4"}
+Jinja2 = "^3.1.2"
+python-multipart = "^0.0.6"
+
+[tool.poetry.group.dev.dependencies]
+ruff = "^0.1.0"
+pytest = "^7.4.2"
+httpx = "^0.25.0"
+pre-commit = "^3.5.0"
+
+[tool.ruff]
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.pytest.ini_options]
+pythonpath = [
+  "."
+]

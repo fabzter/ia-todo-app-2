@@ -1,0 +1,27 @@
+services:
+  todo-app-test:
+    build: .
+    ports:
+      - "8001:8000"  # Use different port to avoid conflicts
+    environment:
+      - JWT_SECRET_KEY=test-secret-key-for-e2e-tests
+      - DATABASE_URL=sqlite:////app/data/test_todo.db
+      - DISABLE_IP_LOCKOUT=true
+    volumes:
+      - test_data:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/auth/status"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    networks:
+      - test-network
+
+networks:
+  test-network:
+    driver: bridge
+
+volumes:
+  test_data:
+    driver: local
