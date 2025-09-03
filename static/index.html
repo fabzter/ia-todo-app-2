@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>To-Do App</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@1/css/pico.min.css">
+    <link rel="stylesheet" href="/styles/main.css?v=8">
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/feather-icons/dist/feather.min.js"></script>
+</head>
+<body x-data="app()" @task-reorder.window="handleTaskReorder($event)" @task-status-changed.window="handleTaskStatusChange($event)">
+    <main class="container">
+
+        <!-- Confirmation Modal -->
+        <div x-data="modal({ onConfirm: () => { window.dispatchEvent(new CustomEvent('confirm-delete')) } })" @open-delete-modal.window="open()" class="modal-overlay" x-show="isOpen" x-cloak>
+            <div class="modal-container" @click.away="close()">
+                <div class="modal-header">
+                    <h3 x-text="title"></h3>
+                    <button @click="close()" class="icon-button">×</button>
+                </div>
+                <div class="modal-body">
+                    <p x-text="body"></p>
+                </div>
+                <div class="modal-footer">
+                    <button @click="cancel()" class="secondary" x-text="cancelText"></button>
+                    <button @click="confirm()" class="primary" x-text="confirmText"></button>
+                </div>
+            </div>
+        </div>
+        <!-- Loading State -->
+        <template x-if="authState === 'loading'">
+            <article aria-busy="true"></article>
+        </template>
+
+        <!-- Error Display -->
+        <template x-if="error">
+            <article class="error-message">
+                <p x-text="error"></p>
+            </article>
+        </template>
+
+        <!-- Setup View -->
+        <template x-if="authState === 'setup'">
+            <section id="setup-view">
+                <h1>Initial Setup</h1>
+                <p>Welcome! Please set a password to secure your to-do list.</p>
+                <form @submit.prevent="setup">
+                    <input type="password" x-model="password" placeholder="Choose a strong password" required>
+                    <button type="submit">Save Password</button>
+                </form>
+            </section>
+        </template>
+
+        <!-- Login View -->
+        <template x-if="authState === 'login'">
+            <section id="login-view">
+                <h1>Login</h1>
+                <form @submit.prevent="login">
+                    <input type="password" x-model="password" placeholder="Enter your password" required>
+                    <button type="submit">Login</button>
+                </form>
+            </section>
+        </template>
+
+        <!-- Authenticated Task Board -->
+        <template x-if="authState === 'authenticated'">
+            <section id="task-board">
+                <header class="task-board-header">
+                    <h1 class="title">To-Do List</h1>
+                    <button @click="logout()" class="secondary">Logout</button>
+                </header>
+
+                <!-- Task Creation Form -->
+                <form @submit.prevent="addTask">
+                    <div class="grid">
+                        <input type="text" x-model="newTaskTitle" placeholder="What needs to be done?" required>
+                        <textarea x-model="newTaskDescription" placeholder="Description (optional)" rows="2"></textarea>
+                        <select x-model="newTaskPriority">
+                            <option value="low">Low Priority</option>
+                            <option value="medium">Medium Priority</option>
+                            <option value="high">High Priority</option>
+                        </select>
+                        <button type="submit">Add Task</button>
+                    </div>
+                </form>
+
+                <!-- View Navigation -->
+                <nav class="task-nav">
+                    <button @click="setView('pending')" :class="{ 'active': currentView === 'pending' }" @dragover.prevent @drop.prevent="handleDropOnStatus($event, 'pending')">
+                        Pending (<span x-text="tasks.filter(t => t.status === 'pending').length"></span>)
+                    </button>
+                    <button @click="setView('in_progress')" :class="{ 'active': currentView === 'in_progress' }" @dragover.prevent @drop.prevent="handleDropOnStatus($event, 'in_progress')">
+                        In Progress (<span x-text="tasks.filter(t => t.status === 'in_progress').length"></span>)
+                    </button>
+                    <button @click="setView('completed')" :class="{ 'active': currentView === 'completed' }" @dragover.prevent @drop.prevent="handleDropOnStatus($event, 'completed')">
+                        Completed (<span x-text="tasks.filter(t => t.status === 'completed').length"></span>)
+                    </button>
+                    <button @click="setView('archived')" :class="{ 'active': currentView === 'archived' }" @dragover.prevent @drop.prevent="handleDropOnStatus($event, 'archived')">
+                        Archived (<span x-text="tasks.filter(t => t.status === 'archived').length"></span>)
+                    </button>
+                </nav>
+
+                <!-- Task List -->
+                <div class="task-list">
+                    <template x-for="task in filteredTasks" :key="task.id">
+                        <article 
+                            class="task-item" 
+                            :class="'priority-' + task.priority.toLowerCase() + (isDragging ? ' dragging' : '')" 
+                            x-data="taskCard(task)" x-init="init()"
+                            @task-updated.window="handleTaskUpdate($event)"
+                            @task-deleted.window="handleTaskDeleted($event)"
+                            draggable="true"
+                            @dragstart="handleDragStart($event)"
+                            @dragend="handleDragEnd($event)"
+                            @dragover.prevent
+                            @drop="handleDrop($event)">
+                            
+                            <!-- Edit Mode -->
+                            <template x-if="isEditing">
+                                <form @submit.prevent="saveTask()" class="task-edit-form">
+                                    <input type="text" x-model="editTitle" x-ref="titleInput">
+                                    <textarea x-model="editDescription" placeholder="Description"></textarea>
+                                    <div class="edit-actions">
+                                        <button type="button" @click="cancelEdit()" class="secondary">Cancel</button>
+                                        <button type="submit">Save</button>
+                                    </div>
+                                </form>
+                            </template>
+
+                                                        <!-- View Mode -->
+                            <template x-if="!isEditing">
+                                <div class="task-card-new">
+                                    <div class="task-card-header-new">
+                                        <span class="badge" :class="'priority-' + task.priority.toLowerCase()" x-text="task.priority"></span>
+                                        <select :value="task.status" @change="updateStatus($event.target.value)">
+                                            <option value="pending">Pending</option>
+                                            <option value="in_progress">In Progress</option>
+                                            <option value="completed">Completed</option>
+                                            <option value="archived">Archived</option>
+                                        </select>
+                                    </div>
+                                    <div class="task-card-content">
+                                        <h3 x-text="task.title"></h3>
+                                        <p x-show="task.description" x-text="task.description"></p>
+                                    </div>
+                                    <div class="task-card-footer">
+                                        <div class="task-actions-new">
+                                            <button @click="startEdit()" class="secondary">Edit</button>
+                                            <button @click="requestDelete()" class="contrast">Delete</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                        </article>
+                    </template>
+                    
+                    <!-- Empty State -->
+                    <template x-if="filteredTasks.length === 0">
+                        <div class="empty-state">
+                            <p x-text="'No ' + currentView.replace('_', ' ') + ' tasks found.'"></p>
+                        </div>
+                    </template>
+                </div>
+            </section>
+        </template>
+    </main>
+
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="/js/apiClient.js?v=4"></script>
+    <script src="/js/components/modal.js?v=4"></script>
+    <script src="/js/components/taskCard.js?v=4"></script>
+    <script src="/js/app.js?v=4"></script>
+    <script>
+        document.addEventListener('alpine:init', () => {
+            Alpine.effect(() => {
+                // This ensures icons are re-rendered when Alpine makes changes to the DOM
+                requestAnimationFrame(() => {
+                    feather.replace();
+                });
+            });
+        });
+    </script>
+</body>
+</html>
